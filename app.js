@@ -1,148 +1,103 @@
 import 'dotenv/config';
 import express from 'express';
 import { InteractionType, InteractionResponseType } from 'discord-interactions';
+import { VerifyDiscordRequest } from './utils.js';
 import {
-  VerifyDiscordRequest,
-  getServerLeaderboard,
-  createPlayerEmbed,
-} from './utils.js';
-import { getFakeProfile, getWikiItem } from './game.js';
+  buildPaymentMenu,
+  buildPrivatePaymentResponse,
+  getInteractionUserId,
+  isOwnerInteraction,
+} from './payments.js';
 
-// Create an express app
 const app = express();
-// Get port, or default to 3000
 const PORT = process.env.PORT || 3000;
-// Parse request body and verifies incoming requests using discord-interactions package
+
 app.use(express.json({ verify: VerifyDiscordRequest(process.env.PUBLIC_KEY) }));
 
-/**
- * Interactions endpoint URL where Discord will send HTTP requests
- */
-app.post('/interactions', async function (req, res) {
-  // Interaction type and data
+app.get('/', (_req, res) => res.status(200).send('luhvr pay is online 💗'));
+app.get('/health', (_req, res) => res.status(200).json({ ok: true }));
+
+app.post('/interactions', (req, res) => {
   const { type, data } = req.body;
 
-  /**
-   * Handle verification requests
-   */
   if (type === InteractionType.PING) {
     return res.send({ type: InteractionResponseType.PONG });
   }
 
-  // Log request bodies
-  console.log(req.body);
-
-  /**
-   * Handle slash command requests
-   * See https://discord.com/developers/docs/interactions/application-commands#slash-commands
-   */
-  if (type === InteractionType.APPLICATION_COMMAND) {
-    const { name } = data;
-
-    // "leaderboard" command
-    if (name === 'leaderboard') {
-      // Send a message into the channel where command was triggered from
+  if (
+    type === InteractionType.APPLICATION_COMMAND &&
+    data?.name === 'pay'
+  ) {
+    if (!isOwnerInteraction(req.body, process.env.OWNER_USER_ID)) {
       return res.send({
         type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
         data: {
-          content: await getServerLeaderboard(req.body.guild.id),
-          allowed_mentions: {
-            parse: [],
-          },
+          content: 'This personal payment command can only be used by its owner.',
+          flags: 64,
         },
       });
     }
-    // "profile" command
-    if (name === 'profile') {
-      const profile = getFakeProfile(0);
-      const profileEmbed = createPlayerEmbed(profile);
 
-      // Use interaction context that the interaction was triggered from
-      const interactionContext = req.body.context;
-
-      // Construct `data` for our interaction response. The profile embed will be included regardless of interaction context
-      let profilePayloadData = {
-        embeds: [profileEmbed],
-      };
-
-      // If profile isn't run in a DM with the app, we'll make the response ephemeral and add a share button
-      if (interactionContext !== 1) {
-        // Make message ephemeral
-        profilePayloadData['flags'] = 64;
-        // Add button to components
-        profilePayloadData['components'] = [
-          {
-            type: 1,
-            components: [
-              {
-                type: 2,
-                label: 'Share Profile',
-                custom_id: 'share_profile',
-                style: 2,
-              },
-            ],
-          },
-        ];
-      }
-
-      // Send response
-      return res.send({
-        type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
-        data: profilePayloadData,
-      });
-    }
-    // "link" command
-    if (name === 'link') {
-      // Send a message into the channel where command was triggered from
+    const menu = buildPaymentMenu(process.env);
+    if (menu.components.length === 0) {
       return res.send({
         type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
         data: {
-          content:
-            'Authorize your Quests of Wumpus account with your Discord profile.',
-          components: [
-            {
-              type: 1,
-              components: [
-                {
-                  type: 2,
-                  label: 'Link Account',
-                  style: 5,
-                  // If you were building this functionality, you could guide the user through authorizing via your game/site
-                  url: 'https://discord.com/developers/docs/intro',
-                },
-              ],
-            },
-          ],
+          content: 'No payment methods are configured yet.',
+          flags: 64,
         },
       });
     }
-    // "wiki" command
-    if (name === 'wiki') {
-      const option = data.options[0];
-      const selectedItem = getWikiItem(option.value);
-      // Send a message into the channel where command was triggered from
-      return res.send({
-        type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
-        data: {
-          content: `${selectedItem.emoji} **${selectedItem.name}**: ${selectedItem.description}`,
-        },
-      });
-    }
-  }
 
-  // handle button interaction
-  if (type === InteractionType.MESSAGE_COMPONENT) {
-    const profile = getFakeProfile(0);
-    const profileEmbed = createPlayerEmbed(profile);
     return res.send({
       type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
-      data: {
-        embeds: [profileEmbed],
+      data: menu,
+    });
+  }
+
+  if (
+    type === InteractionType.MESSAGE_COMPONENT &&
+    data?.custom_id?.startsWith('payment:')
+  ) {
+    const installedOwner =
+      req.body.authorizing_integration_owners?.['1'];
+
+    if (
+      installedOwner &&
+      process.env.OWNER_USER_ID &&
+      installedOwner !== process.env.OWNER_USER_ID
+    ) {
+      return res.send({
+        type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+        data: { content: 'This payment menu is unavailable.', flags: 64 },
+      });
+    }
+
+    const method = data.custom_id.slice('payment:'.length);
+    const payment = buildPrivatePaymentResponse(method, process.env);
+
+    return res.send({
+      type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+      data: payment ?? {
+        content: 'That payment method is no longer available.',
+        flags: 64,
       },
     });
   }
+
+  console.warn('Unsupported interaction', {
+    type,
+    command: data?.name,
+    userId: getInteractionUserId(req.body),
+  });
+  return res.status(400).json({ error: 'Unsupported interaction' });
+});
+
+app.use((err, _req, res, _next) => {
+  console.error('Request failed:', err.message);
+  if (!res.headersSent) res.status(500).json({ error: 'Internal server error' });
 });
 
 app.listen(PORT, () => {
-  console.log('Listening on port', PORT);
+  console.log(`luhvr pay listening on port ${PORT}`);
 });
