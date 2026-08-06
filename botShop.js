@@ -1,6 +1,3 @@
-const SHOP_COLOR = 0xf28fbd;
-const SYSTEMS_COLOR = 0xf7a8c8;
-
 export const CUSTOM_BOT_PACKAGES = Object.freeze([
   Object.freeze({
     name: '🌸 Mini Bot - $10',
@@ -43,25 +40,20 @@ export const CUSTOM_BOT_SYSTEMS = Object.freeze([
 ]);
 
 export function buildBotShopResponse() {
+  const packages = CUSTOM_BOT_PACKAGES
+    .map(({ name, value }) => `**${name}**\n> ${value.replace(/\n/g, '\n> ')}`)
+    .join('\n\n');
+  const systems = CUSTOM_BOT_SYSTEMS.map(system => `> ${system}`).join('\n');
+
   return {
-    embeds: [
-      {
-        title: '🎀 Arii’s Custom Bots',
-        description:
-          'Fully custom-coded Discord bots made specifically for your server ♡\n\n'
-          + 'No premade public bots are used - your bot is built & customized to your liking.',
-        color: SHOP_COLOR,
-        fields: CUSTOM_BOT_PACKAGES,
-        footer: { text: 'made with love by arii ♡' },
-      },
-      {
-        title: '🌷 Systems & Features',
-        description:
-          'Mix & match systems to create the bot you want ♡\n\n'
-          + CUSTOM_BOT_SYSTEMS.map(system => `> ${system}`).join('\n'),
-        color: SYSTEMS_COLOR,
-        footer: { text: 'made with love by arii ♡' },
-      },
-    ],
+    content:
+      '# 🎀 Arii’s Custom Bots\n'
+      + 'Fully custom-coded Discord bots made specifically for your server ♡\n\n'
+      + 'No premade public bots are used - your bot is built & customized to your liking.\n\n'
+      + `${packages}\n\n`
+      + '## 🌷 Systems & Features\n'
+      + 'Mix & match systems to create the bot you want ♡\n\n'
+      + `${systems}\n\n`
+      + '-# made with love by arii ♡',
   };
 }

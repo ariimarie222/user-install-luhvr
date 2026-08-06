@@ -5,14 +5,15 @@ import { buildBotShopResponse, CUSTOM_BOT_PACKAGES, CUSTOM_BOT_SYSTEMS } from '.
 test('bot shop matches the Perk packages and systems', () => {
   const response = buildBotShopResponse();
 
-  assert.equal(response.embeds.length, 2);
-  assert.equal(response.embeds[0].title, '🎀 Arii’s Custom Bots');
-  assert.equal(response.embeds[1].title, '🌷 Systems & Features');
+  assert.match(response.content, /🎀 Arii’s Custom Bots/);
+  assert.match(response.content, /🌷 Systems & Features/);
   assert.equal(CUSTOM_BOT_PACKAGES.length, 5);
   assert.equal(CUSTOM_BOT_SYSTEMS.length, 15);
 });
 
-test('bot shop response is public and contains no ephemeral flag', () => {
+test('bot shop response is a public regular message with no embed', () => {
   const response = buildBotShopResponse();
   assert.equal('flags' in response, false);
+  assert.equal('embeds' in response, false);
+  assert.ok(response.content.length <= 2000);
 });
