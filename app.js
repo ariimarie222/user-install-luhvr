@@ -8,6 +8,7 @@ import {
   getInteractionUserId,
   isOwnerInteraction,
 } from './payments.js';
+import { buildBotShopResponse } from './botShop.js';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -52,6 +53,26 @@ app.post('/interactions', (req, res) => {
     return res.send({
       type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
       data: menu,
+    });
+  }
+
+  if (
+    type === InteractionType.APPLICATION_COMMAND &&
+    data?.name === 'bot-shop'
+  ) {
+    if (!isOwnerInteraction(req.body, process.env.OWNER_USER_ID)) {
+      return res.send({
+        type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+        data: {
+          content: 'This personal bot shop command can only be used by its owner.',
+          flags: 64,
+        },
+      });
+    }
+
+    return res.send({
+      type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+      data: buildBotShopResponse(),
     });
   }
 
