@@ -12,6 +12,14 @@ import { buildBotShopResponse } from './botShop.js';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const PAYMENT_USER_IDS = new Set([
+  process.env.OWNER_USER_ID,
+  '764332417853947934',
+].filter(Boolean));
+
+function canUsePaymentCommand(interaction) {
+  return PAYMENT_USER_IDS.has(getInteractionUserId(interaction));
+}
 
 app.use(express.json({ verify: VerifyDiscordRequest(process.env.PUBLIC_KEY) }));
 
@@ -29,7 +37,7 @@ app.post('/interactions', (req, res) => {
     type === InteractionType.APPLICATION_COMMAND &&
     data?.name === 'pay'
   ) {
-    if (!isOwnerInteraction(req.body, process.env.OWNER_USER_ID)) {
+    if (!canUsePaymentCommand(req.body)) {
       return res.send({
         type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
         data: {
@@ -85,8 +93,7 @@ app.post('/interactions', (req, res) => {
 
     if (
       installedOwner &&
-      process.env.OWNER_USER_ID &&
-      installedOwner !== process.env.OWNER_USER_ID
+      !PAYMENT_USER_IDS.has(installedOwner)
     ) {
       return res.send({
         type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
